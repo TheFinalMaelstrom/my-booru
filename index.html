@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>My Drive Booru</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  :root {
+    --bg: #111318;
+    --panel: #191c24;
+    --card: #20242f;
+    --border: #2c3140;
+    --text: #e6e8ef;
+    --muted: #8b93a7;
+    --accent: #5aa9ff;
+    --artist: #f28b82;
+    --tag: #8ab4f8;
+    --ok: #5cd69a;
+    --explicit: #ff5f6d;
+    --general: #4cd98e;
+    --unknown: #9aa3b2;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button, select, input {
+    font: inherit;
+    color: var(--text);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+  }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: #2663c7; border-color: #3576e0; font-weight: 600; }
+  button.primary:hover { background: #2f72e0; }
+  button:disabled { opacity: 0.45; cursor: default; }
+
+  header {
+    position: sticky; top: 0; z-index: 20;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 14px;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  }
+  .brand { font-weight: 700; font-size: 15px; margin-right: 6px; white-space: nowrap; }
+  .search-wrap { position: relative; flex: 1; min-width: 220px; display: flex; gap: 6px; }
+  #searchInput { width: 100%; background: var(--bg); }
+  #autocomplete {
+    position: absolute; top: 100%; left: 0; right: 74px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-top: none; border-radius: 0 0 6px 6px;
+    max-height: 260px; overflow-y: auto; display: none; z-index: 30;
+  }
+  .ac-item {
+    padding: 6px 10px; display: flex; justify-content: space-between;
+    cursor: pointer; gap: 10px;
+  }
+  .ac-item:hover, .ac-item.active { background: #283044; }
+  .ac-tag.artist { color: var(--artist); }
+  .ac-tag.general { color: var(--tag); }
+  .ac-tag.special { color: var(--ok); }
+  .ac-cnt { color: var(--muted); font-size: 12px; }
+
+  .status { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 240px 1fr;
+    min-height: calc(100vh - 56px);
+  }
+  @media (max-width: 780px) {
+    .layout { grid-template-columns: 1fr; }
+    aside { order: 2; border-right: none; border-top: 1px solid var(--border); }
+  }
+  aside {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 12px;
+    overflow-x: hidden;
+  }
+  aside h3 {
+    margin: 14px 0 6px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  aside h3:first-child { margin-top: 2px; }
+  .tag-list { list-style: none; padding: 0; margin: 0; }
+  .tag-list li {
+    display: flex; align-items: center; gap: 5px;
+    padding: 2px 0; font-size: 13px;
+  }
+  .tag-list .minus {
+    color: var(--muted); font-size: 12px; padding: 0 4px;
+    border: none; background: transparent; cursor: pointer;
+  }
+  .tag-list .minus:hover { color: var(--explicit); }
+  .tag-list .tname {
+    flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+  }
+  .tag-list .tname.artist { color: var(--artist); }
+  .tag-list .tname.general { color: var(--tag); }
+  .tag-list .tname:hover { text-decoration: underline; }
+  .tag-list .tcnt { color: var(--muted); font-size: 11px; }
+
+  main { padding: 14px; }
+  .center-box {
+    max-width: 520px; margin: 70px auto; text-align: center;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 28px 24px;
+  }
+  .center-box h2 { margin-top: 0; }
+  .center-box p { color: var(--muted); }
+
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    justify-content: space-between; margin-bottom: 12px; color: var(--muted); font-size: 13px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+    gap: 10px;
+  }
+  .card {
+    position: relative;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    overflow: hidden;
+    aspect-ratio: 1 / 1;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .card:hover { border-color: var(--accent); }
+  .card img {
+    width: 100%; height: 100%; object-fit: cover; display: block;
+  }
+  .card .fallback {
+    color: var(--muted); font-size: 12px; padding: 8px; text-align: center; word-break: break-word;
+  }
+  .badges {
+    position: absolute; top: 5px; left: 5px; display: flex; gap: 4px; pointer-events: none;
+  }
+  .badge {
+    font-size: 10px; font-weight: 700; padding: 2px 5px; border-radius: 4px;
+    background: rgba(15,17,24,0.82); color: #fff; text-transform: uppercase;
+  }
+  .badge.e { color: var(--explicit); }
+  .badge.g { color: var(--general); }
+  .badge.vid { color: #ffd166; }
+
+  .pager {
+    margin: 18px 0 6px; display: flex; gap: 8px;
+    justify-content: center; align-items: center; flex-wrap: wrap;
+  }
+
+  /* Lightbox modal */
+  #modal {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(8, 10, 14, 0.94);
+    display: none; grid-template-columns: 1fr 310px;
+  }
+  @media (max-width: 860px) {
+    #modal { grid-template-columns: 1fr; grid-template-rows: 1fr 42vh; }
+  }
+  .modal-media {
+    position: relative; display: flex; align-items: center; justify-content: center;
+    padding: 16px; overflow: hidden;
+  }
+  .modal-media img {
+    max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 4px;
+  }
+  .modal-media iframe {
+    width: 100%; height: 100%; max-width: 1080px; max-height: 82vh;
+    border: none; border-radius: 6px; background: #000;
+  }
+  .nav-btn {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    background: rgba(20,23,31,0.75); border: 1px solid var(--border);
+    color: #fff; font-size: 22px; width: 42px; height: 60px; border-radius: 6px;
+  }
+  #prevPostBtn { left: 12px; }
+  #nextPostBtn { right: 12px; }
+  #closeModalBtn {
+    position: absolute; top: 12px; right: 12px;
+    background: rgba(20,23,31,0.85); font-size: 16px; padding: 6px 12px;
+  }
+  .modal-side {
+    background: var(--panel); border-left: 1px solid var(--border);
+    padding: 14px; overflow-y: auto;
+  }
+  .modal-side h4 {
+    margin: 14px 0 6px; font-size: 12px; text-transform: uppercase;
+    color: var(--muted); letter-spacing: 0.05em;
+  }
+  .modal-side h4:first-child { margin-top: 0; }
+  .pill-wrap { display: flex; flex-wrap: wrap; gap: 5px; }
+  .pill {
+    font-size: 12px; padding: 2px 7px; border-radius: 4px;
+    background: var(--card); border: 1px solid var(--border); cursor: pointer;
+  }
+  .pill.artist { color: var(--artist); }
+  .pill.general { color: var(--tag); }
+  .pill:hover { border-color: var(--accent); }
+  .meta-kv { font-size: 12.5px; color: var(--muted); word-break: break-word; }
+  .meta-kv div { margin-bottom: 3px; }
+  .meta-kv strong { color: var(--text); font-weight: 500; }
+  .note-box {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px; font-size: 12.5px; white-space: pre-wrap; word-break: break-word;
+  }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="brand">My Drive Booru</span>
+  <div class="search-wrap">
+    <input id="searchInput" type="text" placeholder="Search tags… e.g. sinon -3d rating:e artist:mrfuga acc:art" autocomplete="off" />
+    <div id="autocomplete"></div>
+    <button id="searchBtn" class="primary">Search</button>
+  </div>
+  <select id="sortSelect" title="Sort posts">
+    <option value="date_desc">Newest</option>
+    <option value="date_asc">Oldest</option>
+    <option value="res_desc">Highest res</option>
+    <option value="size_desc">Largest size</option>
+    <option value="random">Random</option>
+  </select>
+  <button id="signinBtn" class="primary">Sign in</button>
+  <span id="statusText" class="status">Not signed in</span>
+</header>
+
+<div class="layout">
+  <aside>
+    <h3>Quick Filters</h3>
+    <ul class="tag-list">
+      <li><span class="tname general" data-q="">All posts</span></li>
+      <li><span class="tname general" data-q="acc:irl">Account: IRL</span></li>
+      <li><span class="tname general" data-q="acc:mayoi">Account: Mayoi</span></li>
+      <li><span class="tname general" data-q="acc:art">Account: Art</span></li>
+      <li><span class="tname general" data-q="rating:g">Rating: SFW (g)</span></li>
+      <li><span class="tname general" data-q="rating:e">Rating: NSFW (e)</span></li>
+      <li><span class="tname general" data-q="type:video">Videos only</span></li>
+    </ul>
+    <h3>Artists</h3>
+    <ul id="sideArtists" class="tag-list"></ul>
+    <h3>Top Tags</h3>
+    <ul id="sideTags" class="tag-list"></ul>
+  </aside>
+
+  <main>
+    <div id="welcomeBox" class="center-box">
+      <h2>Private Google Drive Booru</h2>
+      <p>Sign in with your Master Google Account to load <code>booru_index.json</code> and view your media straight from Drive.</p>
+      <p><button id="welcomeSigninBtn" class="primary">Sign in with Google</button></p>
+      <p class="hint">Tip: If you ever see an expired-session error after ~1 hour, just click Sign in again.</p>
+    </div>
+
+    <div id="resultsWrap" style="display:none;">
+      <div class="toolbar">
+        <span id="resultCount">0 posts</span>
+        <span id="pageInfo"></span>
+      </div>
+      <div id="grid" class="grid"></div>
+      <div class="pager">
+        <button id="prevPageBtn">← Prev</button>
+        <span id="pagerText"></span>
+        <button id="nextPageBtn">Next →</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="modal">
+  <div class="modal-media">
+    <button id="closeModalBtn">✕ Esc</button>
+    <button id="prevPostBtn" class="nav-btn">‹</button>
+    <div id="modalContent" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;"></div>
+    <button id="nextPostBtn" class="nav-btn">›</button>
+  </div>
+  <div class="modal-side" id="modalSide"></div>
+</div>
+
+<script>
+// ==================== CONFIG ====================
+const CLIENT_ID = "672699217903-tpmc4o9dgoj0fhvpl5pk9p2rm9ir118h.apps.googleusercontent.com";
+const SCOPE = "https://www.googleapis.com/auth/drive.readonly";
+const PAGE_SIZE = 40;
+// ================================================
+
+let tokenClient = null;
+let accessToken = null;
+let allPosts = [];
+let filteredPosts = [];
+let currentPage = 1;
+let currentModalIdx = -1;
+let thumbMap = new Map();       // fileId -> thumbnailLink
+let blobCache = new Map();      // fileId -> objectURL
+let allTagVocab = [];           // [{label, type, count}]
+let acIndex = -1;
+
+const $ = (id) => document.getElementById(id);
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+
+function safeUrl(u) {
+  return /^https?:\/\//i.test(u || "") ? u : "";
+}
+
+function formatBytes(b) {
+  if (!b) return "—";
+  if (b < 1024 * 1024) return (b / 1024).toFixed(0) + " KB";
+  return (b / (1024 * 1024)).toFixed(1) + " MB";
+}
+
+function formatDur(ms) {
+  if (!ms) return "";
+  const s = Math.round(ms / 1000);
+  const m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function setStatus(msg) {
+  $("statusText").textContent = msg;
+}
+
+// ---------- Google OAuth ----------
+function initAuth() {
+  if (CLIENT_ID === "PASTE_YOUR_WEB_CLIENT_ID_HERE") {
+    setStatus("Set CLIENT_ID in index.html");
+    return;
+  }
+  if (!window.google || !google.accounts) {
+    setTimeout(initAuth, 150);
+    return;
+  }
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: CLIENT_ID,
+    scope: SCOPE,
+    callback: async (resp) => {
+      if (resp.error) {
+        setStatus("Auth error: " + resp.error);
+        return;
+      }
+      accessToken = resp.access_token;
+      $("signinBtn").textContent = "Refresh login";
+      await loadArchive();
+    },
+  });
+}
+
+function requestSignIn() {
+  if (CLIENT_ID === "PASTE_YOUR_WEB_CLIENT_ID_HERE") {
+    alert("Open index.html and replace PASTE_YOUR_WEB_CLIENT_ID_HERE with your Google Web Client ID first.");
+    return;
+  }
+  if (!tokenClient) {
+    alert("Google Sign-In library is still loading. Try again in a second.");
+    return;
+  }
+  tokenClient.requestAccessToken({ prompt: "" });
+}
+
+async function driveFetch(url) {
+  const res = await fetch(url, { headers: { Authorization: "Bearer " + accessToken } });
+  if (res.status === 401) {
+    setStatus("Session expired — click Refresh login");
+    throw new Error("Unauthorized (401)");
+  }
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res;
+}
+
+async function loadArchive() {
+  try {
+    setStatus("Finding booru_index.json…");
+    const q = encodeURIComponent("name = 'booru_index.json' and trashed = false");
+    const searchRes = await driveFetch(
+      `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime)&pageSize=5`
+    );
+    const searchData = await searchRes.json();
+    if (!searchData.files || !searchData.files.length) {
+      setStatus("booru_index.json not found");
+      alert("Could not find booru_index.json in your Master Account's Google Drive. Upload it to My Drive first!");
+      return;
+    }
+
+    const indexFileId = searchData.files[0].id;
+    setStatus("Downloading index…");
+    const idxRes = await driveFetch(`https://www.googleapis.com/drive/v3/files/${indexFileId}?alt=media`);
+    allPosts = await idxRes.json();
+
+    setStatus("Syncing live files…");
+    const liveIds = await loadThumbLinks();
+    let hiddenCount = 0;
+    if (liveIds.size > 0) {
+      const before = allPosts.length;
+      allPosts = allPosts.filter((p) => liveIds.has(p.id));
+      hiddenCount = before - allPosts.length;
+    }
+
+    // Build autocomplete vocabulary (only from live posts)
+    const tMap = new Map(), aMap = new Map();
+    for (const p of allPosts) {
+      for (const t of p.tags || []) tMap.set(t, (tMap.get(t) || 0) + 1);
+      for (const a of p.artists || []) aMap.set(a, (aMap.get(a) || 0) + 1);
+    }
+    allTagVocab = [
+      ...["rating:e", "rating:g", "rating:u", "acc:irl", "acc:mayoi", "acc:art", "type:image", "type:video", "type:gif"]
+        .map((label) => ({ label, type: "special", count: "" })),
+      ...[...aMap.entries()].map(([a, c]) => ({ label: "artist:" + a, type: "artist", count: c })),
+      ...[...tMap.entries()].map(([t, c]) => ({ label: t, type: "general", count: c })),
+    ].sort((a, b) => (b.count || 999999) - (a.count || 999999));
+
+    $("welcomeBox").style.display = "none";
+    $("resultsWrap").style.display = "block";
+    const extra = hiddenCount ? ` (${hiddenCount} deleted hidden)` : "";
+    setStatus(`${allPosts.length} posts ready${extra}`);
+    runSearch(true);
+  } catch (err) {
+    console.error(err);
+    setStatus("Error: " + err.message);
+  }
+}
+
+async function loadThumbLinks() {
+  thumbMap.clear();
+  const liveIds = new Set();
+  let pageToken = "";
+  const q = encodeURIComponent("trashed = false and (mimeType contains 'image/' or mimeType contains 'video/')");
+  do {
+    const pt = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : "";
+    const res = await driveFetch(
+      `https://www.googleapis.com/drive/v3/files?q=${q}&fields=nextPageToken,files(id,thumbnailLink)&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true${pt}`
+    );
+    const data = await res.json();
+    for (const f of data.files || []) {
+      liveIds.add(f.id);
+      if (f.thumbnailLink) {
+        const big = f.thumbnailLink.includes("=s")
+          ? f.thumbnailLink.replace(/=s\d+$/, "=s400")
+          : f.thumbnailLink + "=s400";
+        thumbMap.set(f.id, big);
+      }
+    }
+    pageToken = data.nextPageToken || "";
+  } while (pageToken);
+  return liveIds;
+}
+
+// ---------- Search & Filtering ----------
+function parseQuery(raw) {
+  return raw.trim().toLowerCase().split(/\s+/).filter(Boolean).map((tok) => {
+    const neg = tok.startsWith("-") && tok.length > 1;
+    const term = neg ? tok.slice(1) : tok;
+    return { neg, term };
+  });
+}
+
+function matchesTerm(p, term) {
+  if (term.startsWith("rating:")) {
+    let v = term.slice(7);
+    if (v === "explicit" || v === "nsfw") v = "e";
+    if (v === "general" || v === "sfw") v = "g";
+    return p.r === v;
+  }
+  if (term.startsWith("acc:")) return (p.acc || "").toLowerCase() === term.slice(4);
+  if (term.startsWith("artist:")) return (p.artists || []).includes(term.slice(7));
+  if (term.startsWith("type:")) {
+    const v = term.slice(5);
+    if (v === "video" || v === "vid") return (p.mime || "").startsWith("video/");
+    if (v === "gif") return p.mime === "image/gif" || (p.tags || []).includes("animated_gif");
+    if (v === "image" || v === "img") return (p.mime || "").startsWith("image/");
+    return false;
+  }
+  if (term.startsWith("path:")) return (p.path || "").toLowerCase().includes(term.slice(5));
+  if (term.startsWith("note:")) return (p.note || "").toLowerCase().includes(term.slice(5));
+  if (term.startsWith("id:")) return p.id.toLowerCase() === term.slice(3);
+  return (p.tags || []).includes(term) || (p.artists || []).includes(term);
+}
+
+function runSearch(resetPage = true) {
+  const terms = parseQuery($("searchInput").value);
+  filteredPosts = allPosts.filter((p) => {
+    for (const { neg, term } of terms) {
+      const ok = matchesTerm(p, term);
+      if (neg && ok) return false;
+      if (!neg && !ok) return false;
+    }
+    return true;
+  });
+
+  const sort = $("sortSelect").value;
+  if (sort === "date_desc") filteredPosts.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  else if (sort === "date_asc") filteredPosts.sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  else if (sort === "res_desc") filteredPosts.sort((a, b) => (b.w * b.h) - (a.w * a.h));
+  else if (sort === "size_desc") filteredPosts.sort((a, b) => (b.size || 0) - (a.size || 0));
+  else if (sort === "random") {
+    for (let i = filteredPosts.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [filteredPosts[i], filteredPosts[j]] = [filteredPosts[j], filteredPosts[i]];
+    }
+  }
+
+  if (resetPage) currentPage = 1;
+  renderSidebar();
+  renderGrid();
+}
+
+function addToSearch(tok) {
+  const cur = $("searchInput").value.trim();
+  const parts = cur ? cur.split(/\s+/) : [];
+  if (!parts.includes(tok)) parts.push(tok);
+  $("searchInput").value = parts.join(" ");
+  runSearch(true);
+}
+
+function renderSidebar() {
+  const tCnt = new Map(), aCnt = new Map();
+  for (const p of filteredPosts) {
+    for (const t of p.tags || []) tCnt.set(t, (tCnt.get(t) || 0) + 1);
+    for (const a of p.artists || []) aCnt.set(a, (aCnt.get(a) || 0) + 1);
+  }
+  const topArtists = [...aCnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20);
+  const topTags = [...tCnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 35);
+
+  $("sideArtists").innerHTML = topArtists.length
+    ? topArtists.map(([a, c]) =>
+        `<li>
+          <button class="minus" data-neg="artist:${esc(a)}" title="Exclude">−</button>
+          <span class="tname artist" data-add="artist:${esc(a)}" title="${esc(a)}">${esc(a)}</span>
+          <span class="tcnt">${c}</span>
+        </li>`
+      ).join("")
+    : `<li><span class="tcnt">None in results</span></li>`;
+
+  $("sideTags").innerHTML = topTags.map(([t, c]) =>
+    `<li>
+      <button class="minus" data-neg="${esc(t)}" title="Exclude">−</button>
+      <span class="tname general" data-add="${esc(t)}" title="${esc(t)}">${esc(t)}</span>
+      <span class="tcnt">${c}</span>
+    </li>`
+  ).join("");
+}
+
+async function fetchBlobUrl(fileId) {
+  if (blobCache.has(fileId)) return blobCache.get(fileId);
+  const res = await driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  if (blobCache.size > 80) {
+    const firstKey = blobCache.keys().next().value;
+    URL.revokeObjectURL(blobCache.get(firstKey));
+    blobCache.delete(firstKey);
+  }
+  blobCache.set(fileId, url);
+  return url;
+}
+
+function renderGrid() {
+  const totalPages = Math.max(1, Math.ceil(filteredPosts.length / PAGE_SIZE));
+  if (currentPage > totalPages) currentPage = totalPages;
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const slice = filteredPosts.slice(start, start + PAGE_SIZE);
+
+  $("resultCount").textContent = `${filteredPosts.length} post${filteredPosts.length === 1 ? "" : "s"}`;
+  $("pageInfo").textContent = `Page ${currentPage} / ${totalPages}`;
+  $("pagerText").textContent = `Page ${currentPage} of ${totalPages}`;
+  $("prevPageBtn").disabled = currentPage <= 1;
+  $("nextPageBtn").disabled = currentPage >= totalPages;
+
+  const grid = $("grid");
+  grid.innerHTML = "";
+
+  slice.forEach((p, i) => {
+    const globalIdx = start + i;
+    const card = document.createElement("div");
+    card.className = "card";
+    card.onclick = () => openModal(globalIdx);
+
+    const badges = document.createElement("div");
+    badges.className = "badges";
+    if (p.r === "e" || p.r === "g") {
+      badges.innerHTML += `<span class="badge ${p.r}">${p.r}</span>`;
+    }
+    if ((p.mime || "").startsWith("video/")) {
+      badges.innerHTML += `<span class="badge vid">VID ${formatDur(p.dur)}</span>`;
+    } else if (p.mime === "image/gif") {
+      badges.innerHTML += `<span class="badge vid">GIF</span>`;
+    }
+
+    const tUrl = thumbMap.get(p.id);
+    if (tUrl) {
+      const img = document.createElement("img");
+      img.loading = "lazy";
+      img.referrerPolicy = "no-referrer";
+      img.alt = p.name;
+      img.src = tUrl;
+      img.onerror = async () => {
+        if ((p.mime || "").startsWith("image/") && !img.dataset.retried) {
+          img.dataset.retried = "1";
+          try {
+            img.src = await fetchBlobUrl(p.id);
+            return;
+          } catch {}
+        }
+        img.replaceWith(makeFallback(p.name));
+      };
+      card.appendChild(img);
+    } else if ((p.mime || "").startsWith("image/")) {
+      const fb = makeFallback("Loading…");
+      card.appendChild(fb);
+      fetchBlobUrl(p.id).then((url) => {
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = p.name;
+        fb.replaceWith(img);
+      }).catch(() => { fb.textContent = p.name; });
+    } else {
+      card.appendChild(makeFallback("🎬 " + p.name));
+    }
+
+    card.appendChild(badges);
+    grid.appendChild(card);
+  });
+}
+
+function makeFallback(text) {
+  const d = document.createElement("div");
+  d.className = "fallback";
+  d.textContent = text;
+  return d;
+}
+
+// ---------- Modal Viewer ----------
+async function openModal(idx) {
+  if (idx < 0 || idx >= filteredPosts.length) return;
+  currentModalIdx = idx;
+  const p = filteredPosts[idx];
+  $("modal").style.display = "grid";
+
+  const content = $("modalContent");
+  content.innerHTML = "";
+
+  if ((p.mime || "").startsWith("video/")) {
+    const iframe = document.createElement("iframe");
+    iframe.src = `https://drive.google.com/file/d/${encodeURIComponent(p.id)}/preview`;
+    iframe.allow = "autoplay; fullscreen";
+    content.appendChild(iframe);
+  } else {
+    const img = document.createElement("img");
+    img.referrerPolicy = "no-referrer";
+    img.alt = p.name;
+    // Show thumbnail immediately while fetching full original
+    img.src = blobCache.get(p.id) || thumbMap.get(p.id) || "";
+    content.appendChild(img);
+    try {
+      const fullUrl = await fetchBlobUrl(p.id);
+      if (currentModalIdx === idx) img.src = fullUrl;
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  const artistHtml = (p.artists || []).length
+    ? `<h4>Artists</h4><div class="pill-wrap">` +
+      p.artists.map((a) => `<span class="pill artist" data-add="artist:${esc(a)}">${esc(a)}</span>`).join("") +
+      `</div>`
+    : "";
+
+  const tagsHtml = `<h4>Tags (${(p.tags || []).length})</h4><div class="pill-wrap">` +
+    (p.tags || []).map((t) => `<span class="pill general" data-add="${esc(t)}">${esc(t)}</span>`).join("") +
+    `</div>`;
+
+  const srcHtml = (p.src || []).length
+    ? `<h4>Source</h4><div class="meta-kv">` +
+      p.src.map((u) => {
+        const s = safeUrl(u);
+        return s ? `<div><a href="${esc(s)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a></div>` : "";
+      }).join("") + `</div>`
+    : "";
+
+  const noteHtml = p.note
+    ? `<h4>Commentary / Note</h4><div class="note-box">${esc(p.note)}</div>`
+    : "";
+
+  $("modalSide").innerHTML = `
+    ${artistHtml}
+    ${tagsHtml}
+    <h4>Information</h4>
+    <div class="meta-kv">
+      <div><strong>File:</strong> ${esc(p.name)}</div>
+      <div><strong>Account:</strong> ${esc(p.acc)}</div>
+      <div><strong>Path:</strong> ${esc(p.path)}</div>
+      <div><strong>Rating:</strong> ${p.r === "e" ? "Explicit (NSFW)" : p.r === "g" ? "General (SFW)" : "Unknown"}</div>
+      <div><strong>Size:</strong> ${p.w && p.h ? `${p.w}×${p.h} · ` : ""}${formatBytes(p.size)}</div>
+      ${p.dur ? `<div><strong>Duration:</strong> ${formatDur(p.dur)}</div>` : ""}
+      <div><strong>Date:</strong> ${esc(p.date)}</div>
+      <div style="margin-top:6px;">
+        <a href="https://drive.google.com/file/d/${encodeURIComponent(p.id)}/view" target="_blank" rel="noopener noreferrer">Open / Edit in Drive ↗</a>
+      </div>
+    </div>
+    ${srcHtml}
+    ${noteHtml}
+  `;
+
+  $("prevPostBtn").disabled = idx <= 0;
+  $("nextPostBtn").disabled = idx >= filteredPosts.length - 1;
+}
+
+function closeModal() {
+  $("modal").style.display = "none";
+  $("modalContent").innerHTML = "";
+  currentModalIdx = -1;
+}
+
+// ---------- Autocomplete ----------
+function updateAutocomplete() {
+  const input = $("searchInput");
+  const ac = $("autocomplete");
+  const val = input.value;
+  const cursor = input.selectionStart ?? val.length;
+  const before = val.slice(0, cursor);
+  const match = before.match(/(-?)([^\s]*)$/);
+  const neg = match ? match[1] : "";
+  const word = (match ? match[2] : "").toLowerCase();
+
+  if (!word) { ac.style.display = "none"; return; }
+  const hits = allTagVocab.filter((item) => item.label.includes(word)).slice(0, 12);
+  if (!hits.length) { ac.style.display = "none"; return; }
+
+  acIndex = -1;
+  ac.innerHTML = hits.map((h) =>
+    `<div class="ac-item" data-val="${esc(neg + h.label)}">
+      <span class="ac-tag ${h.type}">${esc(neg + h.label)}</span>
+      <span class="ac-cnt">${h.count !== "" ? h.count : ""}</span>
+    </div>`
+  ).join("");
+  ac.style.display = "block";
+}
+
+function applyAutocomplete(replacement) {
+  const input = $("searchInput");
+  const val = input.value;
+  const cursor = input.selectionStart ?? val.length;
+  const before = val.slice(0, cursor).replace(/([^\s]*)$/, replacement + " ");
+  const after = val.slice(cursor);
+  input.value = before + after;
+  input.focus();
+  $("autocomplete").style.display = "none";
+}
+
+// ---------- Events ----------
+$("signinBtn").onclick = requestSignIn;
+$("welcomeSigninBtn").onclick = requestSignIn;
+$("searchBtn").onclick = () => { $("autocomplete").style.display = "none"; runSearch(true); };
+$("sortSelect").onchange = () => runSearch(true);
+$("prevPageBtn").onclick = () => { if (currentPage > 1) { currentPage--; renderGrid(); window.scrollTo(0, 0); } };
+$("nextPageBtn").onclick = () => { currentPage++; renderGrid(); window.scrollTo(0, 0); };
+$("closeModalBtn").onclick = closeModal;
+$("prevPostBtn").onclick = () => openModal(currentModalIdx - 1);
+$("nextPostBtn").onclick = () => openModal(currentModalIdx + 1);
+
+$("searchInput").addEventListener("input", updateAutocomplete);
+$("searchInput").addEventListener("keydown", (e) => {
+  const ac = $("autocomplete");
+  const items = [...ac.querySelectorAll(".ac-item")];
+  if (ac.style.display === "block" && items.length) {
+    if (e.key === "ArrowDown") {
+      e.preventDefault(); acIndex = (acIndex + 1) % items.length;
+      items.forEach((el, i) => el.classList.toggle("active", i === acIndex));
+      return;
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault(); acIndex = (acIndex - 1 + items.length) % items.length;
+      items.forEach((el, i) => el.classList.toggle("active", i === acIndex));
+      return;
+    }
+    if ((e.key === "Tab" || e.key === "Enter") && acIndex >= 0) {
+      e.preventDefault(); applyAutocomplete(items[acIndex].dataset.val);
+      return;
+    }
+  }
+  if (e.key === "Enter") { ac.style.display = "none"; runSearch(true); }
+  if (e.key === "Escape") ac.style.display = "none";
+});
+
+$("autocomplete").addEventListener("mousedown", (e) => {
+  const item = e.target.closest(".ac-item");
+  if (item) { e.preventDefault(); applyAutocomplete(item.dataset.val); }
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".search-wrap")) $("autocomplete").style.display = "none";
+});
+
+document.addEventListener("click", (e) => {
+  const qEl = e.target.closest("[data-q]");
+  if (qEl) { $("searchInput").value = qEl.dataset.q; runSearch(true); return; }
+  const addEl = e.target.closest("[data-add]");
+  if (addEl) { addToSearch(addEl.dataset.add); closeModal(); return; }
+  const negEl = e.target.closest("[data-neg]");
+  if (negEl) { addToSearch("-" + negEl.dataset.neg); return; }
+});
+
+document.addEventListener("keydown", (e) => {
+  if ($("modal").style.display !== "grid") return;
+  if (e.key === "Escape") closeModal();
+  if (e.key === "ArrowLeft") openModal(currentModalIdx - 1);
+  if (e.key === "ArrowRight") openModal(currentModalIdx + 1);
+});
+
+$("modal").addEventListener("click", (e) => {
+  if (e.target.classList.contains("modal-media")) closeModal();
+});
+
+window.addEventListener("load", initAuth);
+</script>
+</body>
+</html>
